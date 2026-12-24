@@ -6,9 +6,11 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import agents  # noqa: E402
 import capture  # noqa: E402
 import usage  # noqa: E402
 
@@ -101,6 +103,94 @@ class Capture(Base):
         self.assertFalse(os.path.exists(capture.STATE))
 
 
+class Resume(Base):
+    def test_timer_is_two_to_three_minutes_after_the_reset(self):
+        r = self.given(95, 30, burn=0.1)
+        t = time.localtime(NOW + 30 * 60 + 179)
+        self.assertEqual(r["resume_cron"], f"{t.tm_min} {t.tm_hour} {t.tm_mday} {t.tm_mon} *")
+        self.assertIn("Resume at", usage.text(r))
+        self.assertNotIn("Resume at", usage.text(self.given(30, 180, burn=0.3)))
+
+    def test_windows(self):
+        rows = [{"t": 1, "r": 1000, "five_hour": 40}, {"t": 2, "r": 1001, "five_hour": 60}, {"t": 3, "r": 20000, "five_hour": 20},
+                {"t": 4, "r": time.time() + 999, "five_hour": 5}]
+        self.assertEqual(usage.windows(rows), [[1000, 60], [20000, 20]])
+        self.assertIn("Average: 40%", usage.windows_text(rows))
+
+
+class Hook(Base):
+    def say(self, pct, left, burn, week=20, **event):
+        self.given(pct, left, burn=burn, week=week)
+        with mock.patch.object(usage.time, "time", lambda: NOW):
+            out = usage.hook({"session_id": "s", **event})
+        return out and out["hookSpecificOutput"]["additionalContext"]
+
+    def test_speaks_before_an_agent_starts_only_when_usage_is_high(self):
+        self.assertIsNone(self.say(30, 180, 0.3, hook_event_name="PreToolUse", tool_input={}))
+        said = self.say(40, 200, 1.0, hook_event_name="PreToolUse", tool_input={})
+        self.assertIn("EASE", said)
+        self.assertIn("sets no model", said)
+        self.assertNotIn("sets no model", self.say(40, 200, 1.0, hook_event_name="PreToolUse", tool_input={"model": "haiku"}))
+
+    def test_repeats_nothing(self):
+        turn = {"hook_event_name": "PostToolBatch"}
+        self.assertIsNone(self.say(30, 180, 0.3, **turn))
+        self.assertIn("EASE", self.say(40, 200, 1.0, **turn))
+        self.assertIsNone(self.say(41, 199, 1.0, **turn))
+        self.assertIn("STOP", self.say(95, 60, 1.0, **turn))
+
+    def test_agents_only_hear_that_they_should_wrap_up(self):
+        agent = {"hook_event_name": "PostToolBatch", "agent_id": "a"}
+        self.assertIsNone(self.say(40, 200, 1.0, **agent))
+        self.assertIn("LAND", self.say(93, 60, 0.1, **agent))
+
+
+class Agents(Base):
+    def setUp(self):
+        super().setUp()
+        self.old, agents.ROOT = agents.ROOT, self.tmp.name
+
+    def tearDown(self):
+        agents.ROOT = self.old
+        super().tearDown()
+
+    def transcript(self, path, model, calls, meta=None):
+        path = os.path.join(self.tmp.name, "projects", "p", path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write("not json with \"usage\"\n")
+            for i, (ago, out) in enumerate(calls):
+                stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(NOW - ago))
+                for part in (1, out):  # one reply is written more than once; only the last line counts
+                    f.write(json.dumps({"timestamp": stamp, "cwd": "/x/shop", "message": {
+                        "id": f"{path}{i}", "model": model, "usage": {"output_tokens": part}}}) + "\n")
+        os.utime(path, (NOW, NOW))
+        if meta is not None:
+            with open(path.replace(".jsonl", ".meta.json"), "w") as f:
+                json.dump(meta, f)
+
+    def test_shares_pause_and_finished_agents(self):
+        self.transcript("s.jsonl", "claude-opus-5-6", [(60, 100)])                                             # 2000
+        self.transcript("s/subagents/agent-1.jsonl", "claude-opus-5-6", [(60, 100), (30, 100), (3600, 9999)],  # 4000
+                        {"description": "Big job"})
+        self.transcript("s/subagents/agent-2.jsonl", "claude-sonnet-5-6", [(60, 200)],                         # 2000
+                        {"description": "Done job", "finished": True})
+        a = agents.advise({"burn_pct_per_min": 1.0, "minutes_to_reset": 100, "session_pct": 20}, 95, NOW)
+        self.assertEqual([(u["name"], round(u["share"], 2)) for u in a["users"]][0], ("Big job", 0.5))
+        self.assertIn("chat in shop", [u["name"] for u in a["users"]])
+        self.assertEqual((a["pause"], a["projected_after_pause"]), (["Big job"], 70))
+        self.assertIn("pause: Big job", agents.text(a))
+
+    def test_room_for_more(self):
+        self.transcript("s/subagents/agent-1.jsonl", "claude-sonnet-5-6", [(60, 100)], {"description": "Job"})
+        a = agents.advise({"burn_pct_per_min": 0.1, "minutes_to_reset": 100, "session_pct": 45}, 95, NOW)
+        self.assertEqual((a["room"], a["pause"]), ({"sonnet": 4}, []))
+
+    def test_nothing_running(self):
+        a = agents.advise({"burn_pct_per_min": 0.0, "minutes_to_reset": 100, "session_pct": 45}, 95, NOW)
+        self.assertIn("No token use", agents.text(a))
+
+
 class Script(Base):
     def run_capture(self, text, *args):
         env = {**os.environ, "CLAUDE_USAGE_DIR": self.tmp.name}
@@ -114,6 +204,11 @@ class Script(Base):
             "seven_day": {"used_percentage": 41.2, "resets_at": now + 90000}}}), "--line")
         self.assertIn("5h 23.5%", p.stdout)
         self.assertIn("week 41.2%", p.stdout)
+
+    def test_hook_never_fails(self):
+        env = {**os.environ, "CLAUDE_USAGE_DIR": self.tmp.name}
+        p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "usage.py"), "hook"], input="{", capture_output=True, text=True, env=env)
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
 
     def test_bad_input_never_breaks_the_status_line(self):
         p = self.run_capture("not json", "--line")
