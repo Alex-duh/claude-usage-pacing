@@ -21,7 +21,7 @@ hooks:
 Goal: use each 5-hour window well (up to 95 % by default) without losing work to the limit.
 
 ## Right now
-!`python3 ~/.claude/skills/usage-pacing/scripts/usage.py agents 2>&1`
+!`python3 ~/.claude/skills/usage-pacing/scripts/usage.py agents 2>&1 || true`
 
 ## Check again later
 ```bash

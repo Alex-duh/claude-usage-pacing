@@ -205,6 +205,11 @@ class Script(Base):
         self.assertIn("5h 23.5%", p.stdout)
         self.assertIn("week 41.2%", p.stdout)
 
+    def test_skill_loads_without_data(self):
+        with open(os.path.join(ROOT, "SKILL.md")) as f:  # an injected command that fails would stop the skill from loading
+            injected = [line for line in f if line.startswith("!`")]
+        self.assertTrue(injected and all(line.rstrip().endswith("|| true`") for line in injected))
+
     def test_hook_never_fails(self):
         env = {**os.environ, "CLAUDE_USAGE_DIR": self.tmp.name}
         p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "usage.py"), "hook"], input="{", capture_output=True, text=True, env=env)

@@ -99,7 +99,7 @@ Set `CLAUDE_USAGE_DIR` to keep this folder somewhere else.
 | `SKILL.md` | Tells Claude what to do with it all |
 
 **Privacy:** no network calls and no login or API key. It reads token counts, model names, folder names and agent titles from your
-local transcripts, and stores only percentages and times.
+local transcripts. It stores percentages, times and, so it does not repeat itself, the IDs of your sessions and agents.
 
 ## How accurate is it?
 
