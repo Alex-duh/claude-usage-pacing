@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Reads Claude Code's status-line JSON on stdin and records the plan limits it reports.
+
+Usage:
+  capture.py          record and print nothing (put it in front of your own status line)
+  capture.py --line   record and print a short status line
+
+No credentials and no network: Claude Code already hands `rate_limits` to every status line.
+Only percentages and reset times are stored. Many sessions write here, some with old numbers, so within one
+window the highest percentage wins (usage never goes down inside a window) and a later reset time replaces
+an earlier one.
+"""
+import datetime
+import json
+import os
+import sys
+import time
+
+DIR = os.path.expanduser(os.environ.get("CLAUDE_USAGE_DIR", "~/.claude/usage"))
+STATE, LOG = os.path.join(DIR, "state.json"), os.path.join(DIR, "history.jsonl")
+
+
+def epoch(v):
+    if isinstance(v, (int, float)):
+        return int(v / 1000) if v > 1e12 else int(v)
+    if isinstance(v, str) and v:
+        return int(datetime.datetime.fromisoformat(v.replace("Z", "+00:00")).timestamp())
+    return 0
+
+
+def main():
+    record((json.load(sys.stdin) or {}).get("rate_limits") or {})
+
+
+def record(limits):
+    seen = {}
+    for name, w in limits.items():
+        if isinstance(w, dict) and w.get("used_percentage") is not None:
+            seen[name] = {"pct": float(w["used_percentage"]), "resets_at": epoch(w.get("resets_at"))}
+    if not seen:
+        return
+    os.makedirs(DIR, exist_ok=True)
+    try:
+        with open(STATE) as f:
+            state = json.load(f)
+    except Exception:
+        state = {}
+    now, changed = int(time.time()), False
+    for name, new in seen.items():
+        old = state.get(name) or {}
+        drift = new["resets_at"] - old.get("resets_at", 0)
+        if old and drift < -120:  # an idle session still showing the previous window
+            continue
+        if old and abs(drift) <= 120 and new["pct"] < old.get("pct", -1):  # same window, older number
+            continue
+        if not old or abs(drift) > 120 or new["pct"] != old.get("pct"):
+            changed = True
+        state[name] = {**new, "seen_at": now}
+    tmp = f"{STATE}.{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(state, f)
+    os.replace(tmp, STATE)
+    if changed:
+        row = {"t": now, "r": state.get("five_hour", {}).get("resets_at", 0)}
+        row.update({k: v["pct"] for k, v in state.items()})
+        with open(LOG, "a") as f:
+            f.write(json.dumps(row) + "\n")
+
+
+def line():
+    """A minimal status line for people who do not have one yet."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import usage
+    r = usage.report()
+    return (f"5h {r['session_pct']:g}% (resets {r['resets_at_local']})  week {r['week_pct']:g}%  {r['mode']}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+        if "--line" in sys.argv:
+            print(line())
+    except Exception:
+        pass  # a status line must never break because of this
