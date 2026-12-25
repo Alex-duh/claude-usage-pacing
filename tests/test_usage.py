@@ -1,6 +1,7 @@
 """Run: python3 -m unittest discover tests"""
 import json
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -238,6 +239,40 @@ class Script(Base):
                 capture.swap(a, b)
             with open(b) as f:
                 self.assertEqual((f.read(), os.path.exists(a)), (left, False))
+
+    def test_many_sessions_at_once(self):
+        env, now = {**os.environ, "CLAUDE_USAGE_DIR": self.tmp.name}, int(time.time())
+        running = []
+        for pct in random.sample(range(1, 41), 40):
+            p = subprocess.Popen([sys.executable, os.path.join(ROOT, "scripts", "capture.py")], stdin=subprocess.PIPE, env=env)
+            p.stdin.write(json.dumps({"rate_limits": {"five_hour": {"used_percentage": pct, "resets_at": now + 9000},
+                                                     "seven_day": {"used_percentage": 20, "resets_at": now + 400000}}}).encode())
+            running.append(p)
+        for p in running:
+            p.stdin.close()
+        for p in running:
+            p.wait()
+        with open(os.path.join(self.tmp.name, "state.json")) as f:
+            self.assertEqual(json.load(f)["five_hour"]["pct"], 40)
+        with open(os.path.join(self.tmp.name, "history.jsonl")) as f:
+            seen = [json.loads(line)["five_hour"] for line in f]
+        self.assertEqual(seen, sorted(seen))
+        self.assertEqual(sorted(os.listdir(self.tmp.name)), ["history.jsonl", "state.json"])
+
+    def test_broken_history_line_and_abandoned_lock(self):
+        now = time.time()
+        with open(os.path.join(self.tmp.name, "history.jsonl"), "w") as f:
+            f.write('\n{"t": 1, "r"\n')
+        abandoned = os.path.join(self.tmp.name, "state.json.lock")
+        os.mkdir(abandoned)
+        os.utime(abandoned, (now - 60, now - 60))
+        env = {**os.environ, "CLAUDE_USAGE_DIR": self.tmp.name}
+        given = json.dumps({"rate_limits": {"five_hour": {"used_percentage": 40, "resets_at": now + 9000},
+                                            "seven_day": {"used_percentage": 20, "resets_at": now + 400000}}})
+        for script in ("capture.py", "usage.py"):
+            p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", script)], input=given, capture_output=True, text=True, env=env)
+            self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertIn("40.0% used", p.stdout)
 
     def test_missing_script_blocks_nothing(self):
         with open(os.path.join(ROOT, "SKILL.md")) as f:  # Python exits with 2 for a missing file, which Claude Code reads as "block"

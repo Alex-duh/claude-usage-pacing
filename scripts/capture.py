@@ -13,6 +13,7 @@ an earlier one.
 import datetime
 import json
 import os
+import random
 import sys
 import time
 
@@ -39,6 +40,24 @@ def swap(tmp, path):
     os.unlink(tmp)
 
 
+def lock(path, seconds=1.5):
+    """One writer at a time. A folder works as a lock on every system. False if it stays busy: the next redraw tries again."""
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            os.mkdir(path)
+            return True
+        except OSError:
+            try:
+                if time.time() - os.path.getmtime(path) > 10:  # left behind by a process that was stopped
+                    os.rmdir(path)
+                    continue
+            except OSError:
+                pass
+            time.sleep(random.uniform(.005, .03))
+    return False
+
+
 def main():
     record((json.load(sys.stdin.buffer) or {}).get("rate_limits") or {})
 
@@ -51,6 +70,14 @@ def record(limits):
     if not seen:
         return
     os.makedirs(DIR, exist_ok=True)
+    if lock(STATE + ".lock"):
+        try:
+            save(seen)
+        finally:
+            os.rmdir(STATE + ".lock")
+
+
+def save(seen):
     try:
         with open(STATE) as f:
             state = json.load(f)

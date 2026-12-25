@@ -39,7 +39,11 @@ def load():
     rows = []
     try:
         with open(os.path.join(DIR, "history.jsonl")) as f:
-            rows = [json.loads(x) for x in f.readlines()[-3000:]]
+            for x in f.readlines()[-3000:]:
+                try:
+                    rows.append(json.loads(x))
+                except ValueError:
+                    pass  # a line cut short, for example by a crash
     except OSError:
         pass
     return s, rows
