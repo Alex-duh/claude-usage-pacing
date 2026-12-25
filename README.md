@@ -58,6 +58,9 @@ You need Claude Code with a Pro, Max or Ultra plan, and Python 3.9 or newer. The
    }
    ```
 
+   **On Windows,** write the full path with forward slashes, because PowerShell doesn't expand `~` here:
+   `python3 C:/Users/<name>/.claude/skills/usagemaxxer/scripts/capture.py --line`
+
    **Already have a shell script?** Put these lines at the top, then use `$INPUT` wherever the script read stdin:
 
    ```bash
@@ -121,8 +124,8 @@ local transcripts. It stores percentages, times and, so it does not repeat itsel
 - The transcript format isn't documented, so a Claude Code update could break the split. The rest would keep working.
 - The resume timer works only while that Claude Code session stays open.
 - It advises. It never blocks anything.
-- It is new and has been used on one Mac. On Windows the scripts work in Git Bash and PowerShell, but the installed skill has not been
-  tried there yet. Linux should work.
+- It is new and has been used on one Mac. On Windows the scripts, the skill and its messages to Claude work, but the live status
+  line has not been tried there yet. Linux should work.
 
 ## Similar tools
 
