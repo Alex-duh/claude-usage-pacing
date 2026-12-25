@@ -210,6 +210,11 @@ class Script(Base):
             injected = [line for line in f if line.startswith("!`")]
         self.assertTrue(injected and all(line.rstrip().endswith("|| true`") for line in injected))
 
+    def test_missing_script_blocks_nothing(self):
+        with open(os.path.join(ROOT, "SKILL.md")) as f:  # Python exits with 2 for a missing file, which Claude Code reads as "block"
+            hooks = [line for line in f if "command: '" in line]
+        self.assertTrue(len(hooks) == 2 and all(line.rstrip().endswith("|| true'") for line in hooks))
+
     def test_hook_never_fails(self):
         env = {**os.environ, "CLAUDE_USAGE_DIR": self.tmp.name}
         p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "usage.py"), "hook"], input="{", capture_output=True, text=True, env=env)

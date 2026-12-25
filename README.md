@@ -1,4 +1,6 @@
-# claude-usage-pacing
+# usagemaxxer
+
+**Use all of your Claude limits. Waste none.**
 
 A [Claude Code](https://code.claude.com/docs) skill that lets Claude see how much of your plan is used, and manage its own agents so
 the window lasts.
@@ -40,7 +42,7 @@ You need Claude Code with a Pro, Max or Ultra plan, and Python 3.9 or newer. The
 1. Clone it into your skills folder:
 
    ```bash
-   git clone https://github.com/Alex-duh/claude-usage-pacing ~/.claude/skills/usage-pacing
+   git clone https://github.com/Alex-duh/usagemaxxer ~/.claude/skills/usagemaxxer
    ```
 
 2. Let your status line record the numbers. Claude Code only gives them to the status line.
@@ -51,7 +53,7 @@ You need Claude Code with a Pro, Max or Ultra plan, and Python 3.9 or newer. The
    {
      "statusLine": {
        "type": "command",
-       "command": "python3 ~/.claude/skills/usage-pacing/scripts/capture.py --line"
+       "command": "python3 ~/.claude/skills/usagemaxxer/scripts/capture.py --line"
      }
    }
    ```
@@ -60,17 +62,17 @@ You need Claude Code with a Pro, Max or Ultra plan, and Python 3.9 or newer. The
 
    ```bash
    INPUT=$(cat)
-   printf '%s' "$INPUT" | python3 ~/.claude/skills/usage-pacing/scripts/capture.py
+   printf '%s' "$INPUT" | python3 ~/.claude/skills/usagemaxxer/scripts/capture.py
    ```
 
 3. Send Claude one message, then check:
 
    ```bash
-   python3 ~/.claude/skills/usage-pacing/scripts/usage.py
+   python3 ~/.claude/skills/usagemaxxer/scripts/usage.py
    ```
 
-Now type `/usage-pacing`, or ask Claude things like "check my usage before you start more agents". Or do steps 2 and 3 the lazy way:
-after step 1, type `/usage-pacing` and let Claude set up the status line for you.
+Now type `/usagemaxxer`, or ask Claude things like "check my usage before you start more agents". Or do steps 2 and 3 the lazy way:
+after step 1, type `/usagemaxxer` and let Claude set up the status line for you.
 
 ## Settings
 
@@ -86,7 +88,10 @@ All optional, in `~/.claude/usage/`:
 
 Set `CLAUDE_USAGE_DIR` to keep this folder somewhere else.
 
-**Update:** `git -C ~/.claude/skills/usage-pacing pull`
+**Update:** `git -C ~/.claude/skills/usagemaxxer pull`
+
+**Installed it under its first name, `usage-pacing`?** Run `mv ~/.claude/skills/usage-pacing ~/.claude/skills/usagemaxxer`, then pull, and
+change the path in your status line.
 
 ## How it works
 
@@ -106,7 +111,7 @@ local transcripts. It stores percentages, times and, so it does not repeat itsel
 - The **percentages and reset times** are Claude Code's own.
 - The **split between agents is an estimate.** It weighs tokens by API price, and your plan may count them differently. On my account it
   tracked the real percentages closely (correlation 0.99), but that is only seven 8-minute blocks from one afternoon. Check yours
-  with `python3 ~/.claude/skills/usage-pacing/scripts/check_estimate.py`.
+  with `python3 ~/.claude/skills/usagemaxxer/scripts/check_estimate.py`.
 - The **projection** assumes the last 6 minutes continue, so it swings a lot just after agents start.
 
 ## Limits
@@ -136,4 +141,4 @@ the limit.
 python3 -m unittest discover tests
 ```
 
-MIT license. Not made by or affiliated with Anthropic.
+MIT license. Not made by or affiliated with Anthropic, or related to other tools with a similar name.

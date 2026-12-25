@@ -1,32 +1,32 @@
 ---
-name: usage-pacing
+name: usagemaxxer
 description: Check how much of the Claude 5-hour and weekly plan limits is used, which agent is using it, and pace work so a window is neither wasted nor hit early. Use before starting several agents, a swarm, a long job or a loop, when the user mentions usage, limits or resets, and before stopping because of limits.
-allowed-tools: Bash(python3 ~/.claude/skills/usage-pacing/scripts/usage.py *)
+allowed-tools: Bash(python3 ~/.claude/skills/usagemaxxer/scripts/usage.py *)
 hooks:
   PreToolUse:
     - matcher: "Agent"
       hooks:
         - type: command
-          command: 'python3 "$HOME/.claude/skills/usage-pacing/scripts/usage.py" hook'
+          command: 'python3 "$HOME/.claude/skills/usagemaxxer/scripts/usage.py" hook || true'
           timeout: 10
   PostToolBatch:
     - hooks:
         - type: command
-          command: 'python3 "$HOME/.claude/skills/usage-pacing/scripts/usage.py" hook'
+          command: 'python3 "$HOME/.claude/skills/usagemaxxer/scripts/usage.py" hook || true'
           timeout: 10
 ---
 
-# Usage pacing
+# usagemaxxer
 
 Goal: use each 5-hour window well (up to 95 % by default) without losing work to the limit.
 
 ## Right now
-!`python3 ~/.claude/skills/usage-pacing/scripts/usage.py agents 2>&1 || true`
+!`python3 ~/.claude/skills/usagemaxxer/scripts/usage.py agents 2>&1 || true`
 
 ## Check again later
 ```bash
-python3 ~/.claude/skills/usage-pacing/scripts/usage.py agents    # numbers, one word of advice, and who uses how much
-python3 ~/.claude/skills/usage-pacing/scripts/usage.py windows   # how full past windows ended
+python3 ~/.claude/skills/usagemaxxer/scripts/usage.py agents    # numbers, one word of advice, and who uses how much
+python3 ~/.claude/skills/usagemaxxer/scripts/usage.py windows   # how full past windows ended
 ```
 The limits cover the whole account: other sessions, other computers and claude.ai use them too.
 
