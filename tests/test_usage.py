@@ -210,6 +210,35 @@ class Script(Base):
             injected = [line for line in f if line.startswith("!`")]
         self.assertTrue(injected and all(line.rstrip().endswith("|| true`") for line in injected))
 
+    def test_folder_names_outside_the_windows_character_set(self):
+        folder = os.path.join(self.tmp.name, "projects", "p")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "s.jsonl"), "w", encoding="utf-8") as f:
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - 60))
+            f.write(json.dumps({"timestamp": stamp, "cwd": "/x/\u5e97", "message": {"id": "1", "model": "opus", "usage": {"output_tokens": 9}}}))
+        env = {**os.environ, "CLAUDE_USAGE_DIR": self.tmp.name, "CLAUDE_CONFIG_DIR": self.tmp.name, "PYTHONIOENCODING": "cp1252"}
+        now = time.time()
+        status = {"cwd": "/x/\u5e97", "rate_limits": {"five_hour": {"used_percentage": 40, "resets_at": now + 9000},
+                                                      "seven_day": {"used_percentage": 20, "resets_at": now + 400000}}}
+        for script, given in (("capture.py", json.dumps(status, ensure_ascii=False)), ("usage.py", "")):
+            p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", script), "agents"], input=given.encode(), capture_output=True, env=env)
+            self.assertEqual((p.returncode, p.stderr), (0, b""))
+        self.assertIn("5-hour window: 40.0%", p.stdout.decode())
+        self.assertIn("chat in \u5e97", p.stdout.decode())
+
+    def test_swap_waits_for_windows_and_leaves_nothing_behind(self):
+        a, b = os.path.join(self.tmp.name, "a"), os.path.join(self.tmp.name, "b")
+        real, busy = os.replace, [PermissionError, PermissionError]
+        for held, left in ((lambda *x: (_ for _ in ()).throw(busy.pop()) if busy else real(*x), "new"),
+                           (mock.Mock(side_effect=PermissionError), "old")):
+            for path, text in ((a, "new"), (b, "old")):
+                with open(path, "w") as f:
+                    f.write(text)
+            with mock.patch.object(capture.os, "replace", held), mock.patch.object(capture.time, "sleep"):
+                capture.swap(a, b)
+            with open(b) as f:
+                self.assertEqual((f.read(), os.path.exists(a)), (left, False))
+
     def test_missing_script_blocks_nothing(self):
         with open(os.path.join(ROOT, "SKILL.md")) as f:  # Python exits with 2 for a missing file, which Claude Code reads as "block"
             hooks = [line for line in f if "command: '" in line]

@@ -76,7 +76,7 @@ def active(now, minutes=10):
             meta = {}
             if sub:
                 try:
-                    with open(path[:-len(".jsonl")] + ".meta.json") as f:
+                    with open(path[:-len(".jsonl")] + ".meta.json", encoding="utf-8") as f:
                         meta = json.load(f)
                 except (OSError, ValueError):
                     pass

@@ -121,7 +121,8 @@ local transcripts. It stores percentages, times and, so it does not repeat itsel
 - The transcript format isn't documented, so a Claude Code update could break the split. The rest would keep working.
 - The resume timer works only while that Claude Code session stays open.
 - It advises. It never blocks anything.
-- It is new and has been used on one Mac. Linux should work; Windows is untested.
+- It is new and has been used on one Mac. On Windows the scripts work in Git Bash and PowerShell, but the installed skill has not been
+  tried there yet. Linux should work.
 
 ## Similar tools
 

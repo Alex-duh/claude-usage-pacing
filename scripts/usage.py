@@ -190,7 +190,8 @@ def hook(event):
         tmp = f"{path}.{os.getpid()}"
         with open(tmp, "w") as f:
             json.dump(told, f)
-        os.replace(tmp, path)
+        from capture import swap
+        swap(tmp, path)
     return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": facts}}
 
 
@@ -215,9 +216,10 @@ def watch():
 
 
 def main(args):
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows would fail on folder names outside its own character set
     if "hook" in args:
         try:
-            said = hook(json.load(sys.stdin))
+            said = hook(json.load(sys.stdin.buffer))
             if said:
                 print(json.dumps(said))
         except Exception:

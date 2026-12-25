@@ -28,8 +28,19 @@ def epoch(v):
     return 0
 
 
+def swap(tmp, path):
+    """Put a finished file in place. Windows refuses while another process has the old one open, so try again for a moment."""
+    for wait in (0, .05, .05, .1, .2):
+        time.sleep(wait)
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:
+            pass
+    os.unlink(tmp)
+
+
 def main():
-    record((json.load(sys.stdin) or {}).get("rate_limits") or {})
+    record((json.load(sys.stdin.buffer) or {}).get("rate_limits") or {})
 
 
 def record(limits):
@@ -43,6 +54,8 @@ def record(limits):
     try:
         with open(STATE) as f:
             state = json.load(f)
+    except PermissionError:  # Windows, another session is writing right now: the next redraw records it
+        return
     except Exception:
         state = {}
     now, changed = int(time.time()), False
@@ -59,7 +72,7 @@ def record(limits):
     tmp = f"{STATE}.{os.getpid()}"
     with open(tmp, "w") as f:
         json.dump(state, f)
-    os.replace(tmp, STATE)
+    swap(tmp, STATE)
     if changed:
         row = {"t": now, "r": state.get("five_hour", {}).get("resets_at", 0)}
         row.update({k: v["pct"] for k, v in state.items()})
